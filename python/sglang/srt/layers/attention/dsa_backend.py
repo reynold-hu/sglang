@@ -18,7 +18,6 @@ import torch
 
 from sglang.srt.batch_invariant_ops import is_batch_invariant_mode_enabled
 from sglang.srt.configs.model_config import (
-    dsa_draft_shards_under_dcp,
     dsa_shared_kv_providers,
     dsa_supports_dense_attention,
     get_dsa_index_topk,
@@ -950,13 +949,8 @@ class DeepseekSparseAttnBackend(
         self.dsa_index_kpool = get_dsa_index_kpool(hf_config)
         self.physical_page_size = model_runner.page_size // self.dsa_index_kpool
         self.dsa_shards_index_k = dsa_shards_index_k()
-        if model_runner.is_draft_worker and not dsa_draft_shards_under_dcp(
-            model_runner.model_config.hf_config, get_parallel().attn_dcp_size
-        ):
-            self.attn_dcp_size, self.attn_dcp_rank = 1, 0
-        else:
-            self.attn_dcp_size = get_parallel().attn_dcp_size
-            self.attn_dcp_rank = get_parallel().attn_dcp_rank
+        self.attn_dcp_size = model_runner.attn_dcp_size
+        self.attn_dcp_rank = model_runner.attn_dcp_rank
         sharded_dcp_size = self.attn_dcp_size if self.dsa_shards_index_k else 1
         self.real_page_span = self.physical_page_size * sharded_dcp_size
         if self.dsa_shards_index_k and self.dsa_index_kpool > 1:

@@ -10,6 +10,10 @@ one constructor each — so they travel as arguments to the runner that owns the
 
 import unittest
 
+from sglang.srt.configs.model_execution import (
+    ModelExecutionConfig,
+    role_load_format,
+)
 from sglang.srt.model_executor.model_runner import (
     ModelRunner,
     resolve_draft_attention_backend,
@@ -42,8 +46,11 @@ class TestDraftPerRunnerConfig(CustomTestCase):
         self._seed(load_format="auto", speculative_draft_load_format="dummy")
         runner = ModelRunner.__new__(ModelRunner)
         runner.is_draft_worker = True
+        runner._unresolved_role_config = ModelExecutionConfig(
+            load_format=role_load_format(runner.model_role)
+        )
 
-        with runner._load_format_scope(runner._resolve_draft_load_format()):
+        with runner.model_context():
             self.assertEqual(get_model().load_format, "dummy")
         self.assertEqual(get_model().load_format, "auto")
 
@@ -51,8 +58,11 @@ class TestDraftPerRunnerConfig(CustomTestCase):
         self._seed(load_format="auto", speculative_draft_load_format="dummy")
         runner = ModelRunner.__new__(ModelRunner)
         runner.is_draft_worker = False
+        runner._unresolved_role_config = ModelExecutionConfig(
+            load_format=role_load_format(runner.model_role)
+        )
 
-        with runner._load_format_scope(runner._resolve_draft_load_format()):
+        with runner.model_context():
             self.assertEqual(get_model().load_format, "auto")
 
     def test_the_transfer_engine_gate_answers_for_the_runner(self):

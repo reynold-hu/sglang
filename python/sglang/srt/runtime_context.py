@@ -2226,6 +2226,14 @@ def published_quantization() -> Optional[str]:
     return resolution_result(get_server_args(), "quantization")
 
 
+def published_load_format() -> str:
+    """The launch's resolved load format, independent of model scope.
+    Unlike ``get_model().load_format``, this never answers for a draft."""
+    from sglang.srt.arg_groups.overrides import resolution_result
+
+    return resolution_result(get_server_args(), "load_format")
+
+
 def reports_expert_balancedness() -> bool:
     """Whether the expert-balancedness report is on at all.
 

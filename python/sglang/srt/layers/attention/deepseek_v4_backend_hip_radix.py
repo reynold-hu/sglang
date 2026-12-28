@@ -1045,12 +1045,11 @@ class DeepseekV4HipRadixBackend(
         # The live batch of a prefill graph replay, for the decoder tail graphs'
         # break (deepseek_v4_replay_tail), which builds exact tail rows from it.
         self.prefill_graph_replay_batch: Optional[ForwardBatch] = None
+        self.is_draft_worker = model_runner.is_draft_worker
         # The decoder tail graphs' SWA store target (prepare_decoder_tail_store):
         # their captured fused stores read it by address, so it is allocated once.
         self._tail_graph_swa_loc: Optional[torch.Tensor] = None
-        if self.enable_decoder_swa_bounded_replay and not getattr(
-            model_runner, "is_draft_worker", False
-        ):
+        if self.enable_decoder_swa_bounded_replay and not self.is_draft_worker:
             self._tail_graph_swa_loc = torch.zeros(
                 (max(envs.SGLANG_DSV4_DECODER_TAIL_GRAPH_MAX_ROWS.get(), 0),),
                 dtype=torch.int32,
@@ -1063,7 +1062,6 @@ class DeepseekV4HipRadixBackend(
         self.mtp_enabled = self.topk > 0
         self.speculative_num_steps = speculative_num_steps
         self.speculative_num_draft_tokens: int = get_spec().speculative_num_draft_tokens
-        self.is_draft_worker = getattr(model_runner, "is_draft_worker", False)
         self._verify_mask: Optional[VerifyMask] = None
         self.is_dspark = model_runner.spec_algorithm.is_dspark()
         # the DSpark draft reads the target's checkpoint, so its config names V4.1 too

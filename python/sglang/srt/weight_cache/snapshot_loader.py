@@ -2,7 +2,7 @@
 """Snapshot loading: the order every snapshot source follows (sgl-project/sglang#50943).
 
 Engine code calls only ``load_model()``, inside the runner's normal
-``_load_format_scope()`` and ``model_context()``. Each rank builds its LoadSpec,
+``model_context()``. Each rank builds its LoadSpec,
 checks snapshot eligibility and tries sources in order. Ranks install and
 validate the first collective hit or fall back to the configured raw loader.
 An owner can publish either a raw export or the validated storages from

@@ -508,9 +508,8 @@ class XPUAttentionBackend(AttentionBackend):
                 use_mla=self.use_mla, graphs_disabled=cuda_graph_fully_disabled()
             )
 
-        is_draft = model_runner.is_draft_worker
-        self.dcp_size = 1 if is_draft else get_parallel().attn_dcp_size
-        self.dcp_rank = 0 if is_draft else get_parallel().attn_dcp_rank
+        self.dcp_size = model_runner.attn_dcp_size
+        self.dcp_rank = model_runner.attn_dcp_rank
         self.dcp_group = None
         self.dcp_metadata: Optional[XPUDCPMetadata] = None
         if self.dcp_size > 1:

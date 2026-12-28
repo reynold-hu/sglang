@@ -3300,7 +3300,7 @@ class DeepseekV4AscendAttnBackend(
         self._dsv41_device_seq_lens = self._dsv4_is_v41_model and is_npu_arch35()
         if self._dsv41_device_seq_lens:
             self.needs_cpu_seq_lens = False
-        if getattr(model_runner, "is_draft_worker", False):
+        if self.is_draft_worker:
             self._dsv4_compress_ratios = type(hf.compress_ratios)()
         self._dsv4_has_c4 = 4 in self._dsv4_compress_ratios
         self._dsv4_has_c128 = 128 in self._dsv4_compress_ratios
@@ -3366,8 +3366,7 @@ class DeepseekV4AscendAttnBackend(
             and not model_runner.spec_algorithm.is_frozen_kv_mtp()
         )
         self._is_dspark_draft_worker = bool(
-            getattr(model_runner, "is_draft_worker", False)
-            and self._is_dspark_algorithm
+            self.is_draft_worker and self._is_dspark_algorithm
         )
         # BF16 sparse MLA accepts per-rank Q heads; the packed 950 kernel
         # requires its physical head width for both Q and attention sinks.
@@ -3378,7 +3377,7 @@ class DeepseekV4AscendAttnBackend(
             and not is_npu_arch35()
         )
         self._validate_spec_support(model_runner.spec_algorithm)
-        if getattr(model_runner, "is_draft_worker", False):
+        if self.is_draft_worker:
             self._validate_draft_window_rows()
         self._dsv4_graph_tokens_per_req = int(model_runner.decode_num_tokens_per_req())
         # Draft workers run their own extend path; only the target trims late layers.

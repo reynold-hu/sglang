@@ -39,6 +39,8 @@ def make_ngram_backend(
         device=device,
         dtype=dtype,
         is_draft_worker=False,
+        attn_dcp_size=1,
+        attn_dcp_rank=0,
         page_size=page_size,
         model_config=model_config,
         kv_cache_dtype=dtype,

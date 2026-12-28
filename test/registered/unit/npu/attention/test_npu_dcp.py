@@ -272,6 +272,7 @@ class TestNpuDcpReplicatedQ(CustomTestCase):
             model=self.model,
             model_config=SimpleNamespace(hf_config=self.hf_config),
             is_draft_worker=draft,
+            attn_dcp_size=1 if draft else self.group.world_size,
         )
         parallel = SimpleNamespace(dcp_group=self.group)
         with (

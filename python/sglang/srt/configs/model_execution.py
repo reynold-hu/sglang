@@ -64,6 +64,9 @@ class ModelExecutionConfig(msgspec.Struct, frozen=True, kw_only=True):
     # This model's resolved quantization method, bound as
     # ``get_model().quantization`` in its scope (None when unquantized).
     quantization: Optional[str] = None
+    # This model's load-format override, bound as ``get_model().load_format``
+    # in its scope when set (None keeps the process's ``--load-format``).
+    load_format: Optional[str] = None
 
 
 def resolve_model_execution_configs(
@@ -84,6 +87,7 @@ def resolve_model_execution_configs(
                     moe_backends=build_moe_backends(role),
                     shared_experts=SharedExpertsConfig(),
                     quantization=_launch_quantization(role),
+                    load_format=_resolve_role_load_format(role),
                 )
                 for role in model_configs
             }
@@ -142,11 +146,30 @@ def _with_moe_and_layout(
         moe_backends=moe_backends,
         shared_experts=resolve_role_shared_experts(role, model_config, moe_backends),
         quantization=model_config.quantization,
+        load_format=_resolve_role_load_format(role),
     )
 
 
+def _resolve_role_load_format(role: ModelRole) -> Optional[str]:
+    from sglang.srt.runtime_context import get_spec
+
+    if role is ModelRole.DRAFT:
+        return get_spec().speculative_draft_load_format
+    return None
+
+
+def role_load_format(role: ModelRole) -> Optional[str]:
+    """The role's load-format override (None keeps the process's ``--load-format``)."""
+    entry = model_execution_config(role)
+    if entry is not None:
+        return entry.load_format
+    return _resolve_role_load_format(role)
+
+
 def resolve_role_shared_experts(
-    role: ModelRole, model_config: ModelConfig, moe_backends: MoeBackends
+    role: ModelRole,
+    model_config: ModelConfig,
+    moe_backends: MoeBackends,
 ) -> SharedExpertsConfig:
     """The role's shared-expert layout, asked of its model class under the MoE
     choices its layers are built with, with the quant config its loader builds
@@ -156,11 +179,9 @@ def resolve_role_shared_experts(
         legacy_gpu_dtype,
     )
     from sglang.srt.model_loader.loader import resolve_model_shared_experts
-    from sglang.srt.runtime_context import get_device, get_model, get_spec
+    from sglang.srt.runtime_context import get_device, get_model
 
-    load_format = (
-        get_spec().speculative_draft_load_format if role is ModelRole.DRAFT else None
-    )
+    load_format = _resolve_role_load_format(role)
     # The runner builds the model in the dtype this device supports; its quant
     # config is validated against that dtype, so resolve with the same one.
     runner_dtype = legacy_gpu_dtype(get_device().device)
@@ -275,6 +296,8 @@ def entry_leaf_values(entry: Optional[ModelExecutionConfig]) -> dict:
         values["shared_experts"] = entry.shared_experts
     if entry is not None and entry.moe_backends is not None:
         values["moe_backends"] = entry.moe_backends
+    if entry is not None and entry.load_format is not None:
+        values["load_format"] = entry.load_format
     return values
 
 

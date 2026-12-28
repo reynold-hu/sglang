@@ -70,6 +70,8 @@ def _fake_runner(*, req_to_token_row_width, kv_cache_dtype=torch.bfloat16, model
         ),
         device="cpu",
         is_draft_worker=False,
+        attn_dcp_size=1,
+        attn_dcp_rank=0,
         runner_ids=SimpleNamespace(is_translating=False, is_fused_draft=False),
         max_running_requests=4,
         model=torch.nn.Identity() if model is None else model,

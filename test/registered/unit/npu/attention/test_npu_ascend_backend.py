@@ -592,7 +592,13 @@ class TestPrefillMetadata(CustomTestCase):
     def test_prefill_metadata_uses_host_lengths(self):
         from sglang.srt.hardware_backend.npu.attention import ascend_backend as mod
 
-        runner = MagicMock(device="cpu", is_draft_worker=True, page_size=64)
+        runner = MagicMock(
+            device="cpu",
+            is_draft_worker=True,
+            attn_dcp_size=1,
+            attn_dcp_rank=0,
+            page_size=64,
+        )
         runner.model_config.attention_arch = mod.AttentionArch.MHA
         runner.model_config.hf_config = SimpleNamespace(
             architectures=["LlamaForCausalLM"]

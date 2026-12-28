@@ -34,6 +34,8 @@ class TestEagerSwaDecode(CustomTestCase):
                 kv_cache_dtype=torch.bfloat16,
                 page_size=128,
                 is_draft_worker=False,
+                attn_dcp_size=1,
+                attn_dcp_rank=0,
                 spec_algorithm=SpeculativeAlgorithm.NONE,
                 use_mla_backend=False,
                 is_hybrid_swa=True,

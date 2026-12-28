@@ -449,9 +449,8 @@ class AscendAttnBackend(AttentionBackend):
         # CP metadata built by prepare_dsa_cp_metadata; V4 keeps its own variant.
         self.use_dsa = is_deepseek_dsa(model_runner.model_config.hf_config)
         parallel = get_parallel()
-        # Draft KV remains replicated even when the target uses DCP.
-        self.dcp_size = 1 if self.is_draft_worker else parallel.attn_dcp_size
-        self.dcp_rank = 0 if self.is_draft_worker else parallel.attn_dcp_rank
+        self.dcp_size = model_runner.attn_dcp_size
+        self.dcp_rank = model_runner.attn_dcp_rank
         dense_mla = self.use_mla and not self.use_dsa
         self.dense_mla_dcp_target = dense_mla and self.dcp_size > 1
         self.dsa_dcp_target = self.use_dsa and self.dcp_size > 1
@@ -1519,7 +1518,7 @@ class AscendAttnBackend(AttentionBackend):
                 metadata.dcp_origin_out_cache_loc = self.graph_metadata[
                     "dcp_origin_out_cache_loc"
                 ][: out_cache_loc.shape[0]]
-            if not self.is_draft_worker and "dcp_block_tables" in self.graph_metadata:
+            if self.dcp_size > 1 and "dcp_block_tables" in self.graph_metadata:
                 metadata.dcp_block_tables = self.graph_metadata["dcp_block_tables"][:bs]
                 metadata.dcp_seq_lens = self.graph_metadata["dcp_seq_lens"][:bs]
         if (

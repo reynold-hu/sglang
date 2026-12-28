@@ -104,6 +104,8 @@ def make_xqa_backend(monkeypatch):
             max_running_requests=4,
             model=SimpleNamespace(modules=lambda: []),
             is_draft_worker=False,
+            attn_dcp_size=1,
+            attn_dcp_rank=0,
             server_args=SimpleNamespace(enable_megakernel=False),
         )
         return TRTLLMHAAttnBackend(runner)

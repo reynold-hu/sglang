@@ -389,6 +389,8 @@ def test_cpu_length_gate_respects_backend_capability_and_explicit_override(
     runner = SimpleNamespace(
         device="cpu",
         is_draft_worker=is_draft,
+        attn_dcp_size=1,
+        attn_dcp_rank=0,
         page_size=128,
         model_config=model_config,
         kv_cache_dtype=torch.bfloat16,

@@ -610,7 +610,6 @@ class TritonAttnBackend(AttentionBackend):
             or self.dllm_block_size is not None
             or self.skip_prefill
             or kv_indptr_buf is not None
-            or model_runner.is_draft_worker
             or not model_runner.spec_algorithm.is_none()
         )
 

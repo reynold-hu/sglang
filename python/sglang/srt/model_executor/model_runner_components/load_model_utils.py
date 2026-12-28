@@ -43,6 +43,7 @@ from sglang.srt.runtime_context import (
     get_parallel,
     get_serving,
     get_spec,
+    published_load_format,
     requested_model_path,
 )
 from sglang.srt.utils.device import is_npu
@@ -338,24 +339,31 @@ def _model_selection_load_fields(load_format: str | None) -> dict[str, Any]:
     from sglang.srt.configs.modelopt_config import ModelOptConfig
     from sglang.srt.model_loader.loader import filter_extra_config_for_load_format
 
-    target_load_format = get_model().load_format
-    resolved_load_format = load_format or target_load_format
-    extra_config = get_model().model_loader_extra_config
-    if load_format is not None and resolved_load_format != target_load_format:
-        extra_config = filter_extra_config_for_load_format(
-            extra_config, resolved_load_format
+    model_cfg = get_model()
+    resolved_load_format = load_format or model_cfg.load_format
+    extra_config = model_cfg.model_loader_extra_config
+    if load_format is not None:
+        target_load_format = (
+            published_load_format()
+            if get_context().is_config_namespace_published("model")
+            and model_cfg is get_context().config_bag("model")
+            else model_cfg.load_format
         )
+        if resolved_load_format != target_load_format:
+            extra_config = filter_extra_config_for_load_format(
+                extra_config, resolved_load_format
+            )
     return dict(
         load_format=resolved_load_format,
-        download_dir=get_model().download_dir,
+        download_dir=model_cfg.download_dir,
         model_loader_extra_config=extra_config,
-        remote_instance_weight_loader_backend=get_model().remote_instance_weight_loader_backend,
+        remote_instance_weight_loader_backend=model_cfg.remote_instance_weight_loader_backend,
         modelopt_config=ModelOptConfig(
-            quant=get_model().modelopt_quant,
-            checkpoint_restore_path=get_model().modelopt_checkpoint_restore_path,
-            checkpoint_save_path=get_model().modelopt_checkpoint_save_path,
-            export_path=get_model().modelopt_export_path,
-            quantize_and_serve=get_model().quantize_and_serve,
+            quant=model_cfg.modelopt_quant,
+            checkpoint_restore_path=model_cfg.modelopt_checkpoint_restore_path,
+            checkpoint_save_path=model_cfg.modelopt_checkpoint_save_path,
+            export_path=model_cfg.modelopt_export_path,
+            quantize_and_serve=model_cfg.quantize_and_serve,
         ),
     )
 

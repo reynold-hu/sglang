@@ -371,9 +371,8 @@ class TRTLLMHAAttnBackend(FlashInferAttnBackend):
         self.req_to_token = model_runner.req_to_token_pool.req_to_token
         self.device = model_runner.device
         parallel = get_parallel()
-        # Drafts keep the full KV on every rank and never join the DCP group.
-        self.dcp_size = 1 if model_runner.is_draft_worker else parallel.attn_dcp_size
-        self.dcp_rank = parallel.attn_dcp_rank if self.dcp_size > 1 else 0
+        self.dcp_size = model_runner.attn_dcp_size
+        self.dcp_rank = model_runner.attn_dcp_rank
         self.dcp_group = parallel.dcp_group if self.dcp_size > 1 else None
         self.num_q_heads = config.num_attention_heads // parallel.attn_tp_size
         self.dcp_max_context_len = (

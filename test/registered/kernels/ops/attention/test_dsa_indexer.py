@@ -190,6 +190,8 @@ class MockModelRunner:
         self.dtype = self.config["dtype"]
         self.kv_cache_dtype = self.config["kv_cache_dtype"]
         self.is_draft_worker = False
+        self.attn_dcp_size = 1
+        self.attn_dcp_rank = 0
         self.is_hybrid_swa = False
 
         # Model configuration

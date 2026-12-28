@@ -293,8 +293,7 @@ def _dspark_fixed_block_alignment(
         return None
     if batch.is_extend_in_batch and not batch.dp_spec_prefill_coordination_applied:
         return None
-    is_draft_worker = bool(getattr(model_runner, "is_draft_worker", False))
-    if not is_draft_worker:
+    if not model_runner.is_draft_worker:
         from sglang.srt.speculative.ragged_verify import (
             RaggedVerifyMode,
             read_ragged_verify_mode,
@@ -1236,7 +1235,7 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
         # and so does the plan's window. An NPU DCP target writes rank-local
         # slots, which its `RunnerIds` maps the window to at `bind` below; keep
         # the global view for the consumers that read it.
-        if _is_npu and get_parallel().dcp_enabled and not model_runner.is_draft_worker:
+        if _is_npu and model_runner.attn_dcp_size > 1:
             ret.origin_out_cache_loc = ret.out_cache_loc
         ret._maybe_init_non_generation_fields(batch)
 

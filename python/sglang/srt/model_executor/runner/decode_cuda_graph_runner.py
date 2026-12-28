@@ -306,6 +306,9 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
     private_input_ids = False
     # Set in __init__ under a MAX_LEN DP gather (see _set_dp_real_rows).
     dp_real_rows: Optional[torch.Tensor] = None
+    # Set in __init__; class defaults for runners built without __init__.
+    is_target_verify: bool = False
+    is_dflash_draft: bool = False
 
     def __init__(
         self,
@@ -397,6 +400,14 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
             self.capture_forward_mode = ForwardMode.TARGET_VERIFY
         elif self.is_dllm:
             self.capture_forward_mode = ForwardMode.DLLM_EXTEND
+        self.is_target_verify = (
+            self.capture_forward_mode == ForwardMode.TARGET_VERIFY
+            and not model_runner.is_draft_worker
+        )
+        self.is_dflash_draft = (
+            model_runner.spec_algorithm.is_dflash_family()
+            and model_runner.is_draft_worker
+        )
 
         self.dllm_attention = self.attn_backend.dllm_attention
         cuda_graph_config = get_exec().graph.cuda_graph_config
@@ -441,11 +452,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
         if KTRANSFORMERS_AVAILABLE:
             KTMoEWrapper.set_capture_batch_sizes(self.capture_bs)
         # a target megakernel's verify variants, unless SGLang captures its own
-        if (
-            self.attention_graph_variants is None
-            and self.capture_forward_mode == ForwardMode.TARGET_VERIFY
-            and not model_runner.is_draft_worker
-        ):
+        if self.attention_graph_variants is None and self.is_target_verify:
             self.attention_graph_variants, self.attention_variant_sizes = (
                 megakernel_verify_variants(
                     model_runner.model,
@@ -456,8 +463,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
         # A sharded-verify target captures both logits formats; each batch picks one.
         self._verify_logits_processor = (
             _sharded_verify_logits_processor(model_runner.model)
-            if self.capture_forward_mode == ForwardMode.TARGET_VERIFY
-            and not model_runner.is_draft_worker
+            if self.is_target_verify
             else None
         )
         self.logits_graph_variants = (
@@ -468,8 +474,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
 
         self.ragged_verify_mode = (
             ragged_verify_compact_graphs_enabled(self.model_runner.spec_algorithm)
-            and (self.capture_forward_mode == ForwardMode.TARGET_VERIFY)
-            and not self.model_runner.is_draft_worker
+            and self.is_target_verify
         )
         self.capture_num_tokens: Optional[list[int]] = (
             self._build_ragged_verify_token_buckets()
@@ -535,8 +540,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
             torch.zeros(self.max_bs, dtype=torch.int64, device=self.device)
             if get_exec().mamba.enable_mamba_extra_buffer
             and not enable_mamba_track
-            and self.capture_forward_mode == ForwardMode.TARGET_VERIFY
-            and not model_runner.is_draft_worker
+            and self.is_target_verify
             else None
         )
 
@@ -603,8 +607,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
         private_slots = self._private_input_slots()
         if (
             envs.SGLANG_OPT_DSV41_DSPARK_MID_FOLD.get()
-            and self.capture_forward_mode == ForwardMode.TARGET_VERIFY
-            and not self.model_runner.is_draft_worker
+            and self.is_target_verify
             and self.model_runner.spec_algorithm.is_dspark()
             and not self.ragged_verify_mode
             and self._keeps_verify_input_ids_private(private_slots)
@@ -707,10 +710,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
 
     def _dflash_input_embeds_hidden_size(self) -> Optional[int]:
         """Input-embedding width of a DFlash draft; None keeps the model's hidden_size."""
-        if not (
-            self.model_runner.spec_algorithm.is_dflash_family()
-            and self.model_runner.is_draft_worker
-        ):
+        if not self.is_dflash_draft:
             return None
         from sglang.srt.models.dflash import DFlashDraftModel
 
@@ -1537,13 +1537,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
                             {k: v.clone() for k, v in pp_proxy_tensors.tensors.items()}
                         )
                     if (
-                        (
-                            self.dllm_uses_input_embeds
-                            or (
-                                self.model_runner.spec_algorithm.is_dflash_family()
-                                and self.model_runner.is_draft_worker
-                            )
-                        )
+                        (self.dllm_uses_input_embeds or self.is_dflash_draft)
                         and "input_embeds" in inspect.signature(forward).parameters
                         and not hasattr(self.model_runner.model, "forward_embed")
                     ):
@@ -1761,13 +1755,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
                         buf[: v.shape[0]].copy_(v)
             if (
                 not is_ragged
-                and (
-                    self.dllm_uses_input_embeds
-                    or (
-                        self.model_runner.spec_algorithm.is_dflash_family()
-                        and self.model_runner.is_draft_worker
-                    )
-                )
+                and (self.dllm_uses_input_embeds or self.is_dflash_draft)
                 and forward_batch.input_embeds is not None
             ):
                 self.buffers.input_embeds[: self.raw_num_token].copy_(
@@ -1841,13 +1829,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
 
         if (
             not is_ragged
-            and (
-                self.dllm_uses_input_embeds
-                or (
-                    self.model_runner.spec_algorithm.is_dflash_family()
-                    and self.model_runner.is_draft_worker
-                )
-            )
+            and (self.dllm_uses_input_embeds or self.is_dflash_draft)
             and forward_batch.input_embeds is not None
         ):
             buffers.input_embeds[:raw_num_token].copy_(forward_batch.input_embeds)
@@ -2107,8 +2089,7 @@ class DecodeCudaGraphRunner(BaseCudaGraphRunner):
         """
         return (
             envs.SGLANG_OPT_DSV41_DSPARK_SKIP_PREFILLED_INPUTS.get()
-            and not self.model_runner.is_draft_worker
-            and self.capture_forward_mode == ForwardMode.TARGET_VERIFY
+            and self.is_target_verify
             and self.model_runner.spec_algorithm.is_dspark()
         )
 

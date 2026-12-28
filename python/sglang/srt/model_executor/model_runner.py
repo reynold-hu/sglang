@@ -37,6 +37,7 @@ from sglang.srt.configs.model_config import (
     AttentionArch,
     ModelConfig,
     ModelImpl,
+    dsa_draft_shards_under_dcp,
     is_deepseek_dsa,
     is_kimi_k31,
 )
@@ -46,6 +47,7 @@ from sglang.srt.configs.model_execution import (
     build_moe_backends,
     entry_leaf_values,
     model_execution_config,
+    role_load_format,
 )
 from sglang.srt.configs.update_config import adjust_config_with_unaligned_cpu_tp
 from sglang.srt.debug_utils.dumper import dumper
@@ -500,7 +502,9 @@ class ModelRunner:
         # This runner's own load format, resolved before anything keys off it:
         # the remote-instance transfer engine is initialized at the top of
         # initialize(), long before the weights are loaded.
-        self.draft_load_format = self._resolve_draft_load_format()
+        self.draft_load_format = role_load_format(self.model_role)
+        if self.draft_load_format is not None:
+            logger.info(f"Using draft model load_format: '{self.draft_load_format}'")
         self.is_generation = model_config.is_generation
         self.device_timer = None
         self.is_multimodal = model_config.is_multimodal
@@ -1422,7 +1426,7 @@ class ModelRunner:
         if dcp_group.world_size <= 1:
             return
         if _is_npu:
-            if self.is_draft_worker:
+            if self.attn_dcp_size <= 1:
                 return
 
             from sglang.srt.hardware_backend.npu.attention import dcp as npu_dcp
@@ -1694,9 +1698,10 @@ class ModelRunner:
                 moe_backends=moe_backends,
                 shared_experts=shared_experts,
                 quantization=self.model_config.quantization,
+                load_format=draft_load_format,
             )
         try:
-            with self._load_format_scope(draft_load_format), self.model_context():
+            with self.model_context():
                 loaded = load_model_with_memory_saver(
                     model_config=self.model_config,
                     load_config=self.load_config,
@@ -1927,6 +1932,21 @@ class ModelRunner:
         return self.effective_max_total_num_tokens
 
     @property
+    def attn_dcp_size(self) -> int:
+        """Decode context-parallel width for this runner."""
+        dcp_size = get_parallel().attn_dcp_size
+        if self.is_draft_worker and not dsa_draft_shards_under_dcp(
+            self.model_config.hf_config, dcp_size
+        ):
+            return 1
+        return dcp_size
+
+    @property
+    def attn_dcp_rank(self) -> int:
+        """Decode context-parallel rank for this runner."""
+        return get_parallel().attn_dcp_rank if self.attn_dcp_size > 1 else 0
+
+    @property
     def model_role(self) -> ModelRole:
         """Which of the process's models this runner builds and executes."""
         return ModelRole.DRAFT if self.is_draft_worker else ModelRole.TARGET
@@ -1946,31 +1966,6 @@ class ModelRunner:
     def _execution_config(self) -> Optional[ModelExecutionConfig]:
         entry = model_execution_config(self.model_role)
         return entry if entry is not None else self._unresolved_role_config
-
-    def _load_format_scope(self, load_format: Optional[str]):
-        """Make this runner's load format the published one while it loads.
-
-        Model code reads it off the bag during construction (Inkling replaces
-        per-element noise in its shared-expert scales under dummy loading), so a
-        draft loading a different way than the target needs its own value live
-        for the load, and the target's back afterwards.
-        """
-        if load_format is None:
-            return contextlib.nullcontext()
-        return get_model().override(load_format=load_format)
-
-    def _resolve_draft_load_format(self) -> Optional[str]:
-        """``--speculative-draft-load-format``, for a draft runner only.
-
-        The draft loads its own checkpoint, so its load format is this runner's
-        own resolved value; the target keeps ``--load-format``.
-        """
-        if not self.is_draft_worker:
-            return None
-        load_format = get_spec().speculative_draft_load_format
-        if load_format is not None:
-            logger.info(f"Using draft model load_format: '{load_format}'")
-        return load_format
 
     def configure_kv_cache_dtype(self):
         spec_algorithm = getattr(self, "spec_algorithm", None)

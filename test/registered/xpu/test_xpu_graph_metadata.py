@@ -92,6 +92,8 @@ def _make_xpu_attention_backend(
         is_hybrid_swa=False,
         attention_chunk_size=None,
         is_draft_worker=False,
+        attn_dcp_size=1,
+        attn_dcp_rank=0,
     )
     parallel = SimpleNamespace(
         tp_size=1,

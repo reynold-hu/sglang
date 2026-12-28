@@ -250,6 +250,8 @@ def _xpu_backend(
         page_size=128,
         is_hybrid_swa=False,
         is_draft_worker=False,
+        attn_dcp_size=1,
+        attn_dcp_rank=0,
     )
     parallel = SimpleNamespace(
         tp_size=tp_size, attn_tp_size=attn_tp_size, attn_dcp_size=1, attn_dcp_rank=0
